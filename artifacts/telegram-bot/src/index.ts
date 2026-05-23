@@ -1,14 +1,8 @@
 import { Bot } from "grammy";
 import { eq } from "drizzle-orm";
 import { db, videosTable } from "@workspace/db";
-import pino from "pino";
-
-const logger = pino({
-  level: process.env.LOG_LEVEL ?? "info",
-  ...(process.env.NODE_ENV !== "production"
-    ? { transport: { target: "pino-pretty", options: { colorize: true } } }
-    : {}),
-});
+import { logger } from "./logger";
+import { startHealthServer } from "./health";
 
 const ADMIN_TELEGRAM_ID = "5634337045";
 
@@ -234,6 +228,9 @@ bot.on("message:video", async (ctx) => {
 bot.catch((err) => {
   logger.error({ err: err.error }, "Bot error");
 });
+
+const HEALTH_PORT = parseInt(process.env.PORT ?? "3000", 10);
+startHealthServer(HEALTH_PORT);
 
 logger.info("Starting Telegram bot...");
 bot.start();
