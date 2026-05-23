@@ -1,6 +1,6 @@
-# [Project name]
+# Video Code Vault
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+A private video distribution tool where an admin uploads videos with secret codes, and anyone with a code can instantly access the video and its caption.
 
 ## Run & Operate
 
@@ -19,26 +19,37 @@ _Replace the heading above with the project's name, and this line with one sente
 - Validation: Zod (`zod/v4`), `drizzle-zod`
 - API codegen: Orval (from OpenAPI spec)
 - Build: esbuild (CJS bundle)
+- Frontend: React + Vite + TailwindCSS + shadcn/ui
 
 ## Where things live
 
-_Populate as you build — short repo map plus pointers to the source-of-truth file for DB schema, API contracts, theme files, etc._
+- DB schema: `lib/db/src/schema/videos.ts`
+- API contract: `lib/api-spec/openapi.yaml`
+- API routes: `artifacts/api-server/src/routes/videos.ts`
+- Frontend: `artifacts/app/src/pages/`
+  - `home.tsx` — public code entry page
+  - `admin.tsx` — admin upload + manage page
 
 ## Architecture decisions
 
-_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
+- Admin identity is verified server-side only: the frontend passes the Telegram user ID in the request body/query; the server checks it against the hardcoded `ADMIN_TELEGRAM_ID = "5634337045"`.
+- No frontend auth gate — the UI shows the admin page to anyone, but all mutations/reads are rejected by the server unless the correct Telegram ID is provided.
+- Video codes are unique (enforced by DB unique constraint + server 409 check).
+- Videos are stored as URL references — no file upload/object storage needed.
 
 ## Product
 
-_Describe the high-level user-facing capabilities of this app once they exist._
+- **Public view (`/`)**: Enter a secret code to unlock and watch a video with its caption.
+- **Admin view (`/admin`)**: Upload new videos (code + URL + caption + Telegram ID), see all uploaded videos, delete any video.
 
 ## User preferences
 
-_Populate as you build — explicit user instructions worth remembering across sessions._
+- Admin Telegram user ID: 5634337045
 
 ## Gotchas
 
-_Populate as you build — sharp edges, "always run X before Y" rules._
+- Always run codegen after OpenAPI spec changes: `pnpm --filter @workspace/api-spec run codegen`
+- `pnpm --filter @workspace/db run push` after schema changes (dev only)
 
 ## Pointers
 

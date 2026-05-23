@@ -10,6 +10,8 @@ servers:
 tags:
   - name: health
     description: Health operations
+  - name: videos
+    description: Video operations
 paths:
   /healthz:
     get:
@@ -24,6 +26,119 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /videos:
+    post:
+      operationId: uploadVideo
+      tags: [videos]
+      summary: Upload a video (admin only)
+      description: Admin-only endpoint to upload a video with a code and caption
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VideoInput"
+      responses:
+        "201":
+          description: Video created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Video"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Code already exists
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /videos/lookup:
+    get:
+      operationId: lookupVideo
+      tags: [videos]
+      summary: Look up a video by code
+      description: Public endpoint — anyone can retrieve a video by entering its code
+      parameters:
+        - name: code
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Video found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Video"
+        "404":
+          description: Video not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /videos/{id}:
+    delete:
+      operationId: deleteVideo
+      tags: [videos]
+      summary: Delete a video (admin only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /videos/admin/list:
+    get:
+      operationId: listVideos
+      tags: [videos]
+      summary: List all videos (admin only)
+      responses:
+        "200":
+          description: List of videos
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Video"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
 components:
   schemas:
     HealthStatus:
@@ -34,3 +149,42 @@ components:
       required:
         - status
 
+    Video:
+      type: object
+      required: [id, code, caption, videoUrl, uploadedBy, createdAt]
+      properties:
+        id:
+          type: integer
+        code:
+          type: string
+        caption:
+          type: string
+        videoUrl:
+          type: string
+        uploadedBy:
+          type: string
+        createdAt:
+          type: string
+
+    VideoInput:
+      type: object
+      required: [code, caption, videoUrl, telegramUserId]
+      properties:
+        code:
+          type: string
+          minLength: 1
+        caption:
+          type: string
+          minLength: 1
+        videoUrl:
+          type: string
+          minLength: 1
+        telegramUserId:
+          type: string
+
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
