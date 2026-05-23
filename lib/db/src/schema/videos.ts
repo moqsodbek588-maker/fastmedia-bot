@@ -6,7 +6,8 @@ export const videosTable = pgTable("videos", {
   id: serial("id").primaryKey(),
   code: text("code").notNull().unique(),
   caption: text("caption").notNull(),
-  videoUrl: text("video_url").notNull(),
+  videoUrl: text("video_url"),
+  telegramFileId: text("telegram_file_id"),
   uploadedBy: text("uploaded_by").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });

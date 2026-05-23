@@ -20,12 +20,12 @@ if (!token) {
 
 const bot = new Bot(token);
 
-type UploadStep = "code" | "url" | "caption";
+type UploadStep = "code" | "caption" | "video";
 
 interface UploadState {
   step: UploadStep;
   code?: string;
-  url?: string;
+  caption?: string;
 }
 
 const uploadSessions = new Map<number, UploadState>();
@@ -83,9 +83,10 @@ bot.command("list", async (ctx) => {
     return;
   }
 
-  const lines = videos.map(
-    (v) => `ID: ${v.id} | Code: ${v.code}\nCaption: ${v.caption}\n${v.videoUrl}`
-  );
+  const lines = videos.map((v) => {
+    const source = v.telegramFileId ? "Telegram file" : v.videoUrl ?? "no source";
+    return `ID: ${v.id} | Code: ${v.code}\nCaption: ${v.caption}\nSource: ${source}`;
+  });
 
   await ctx.reply(lines.join("\n\n---\n\n"));
 });
@@ -119,6 +120,7 @@ bot.command("delete", async (ctx) => {
   await ctx.reply(`Deleted video with code "${deleted.code}".`);
 });
 
+// Handle text messages — upload flow steps (code, caption) and public code lookup
 bot.on("message:text", async (ctx) => {
   const userId = ctx.from?.id;
   if (!userId) return;
@@ -135,50 +137,32 @@ bot.on("message:text", async (ctx) => {
         .where(eq(videosTable.code, text));
 
       if (existing.length > 0) {
-        await ctx.reply(`A video with code "${text}" already exists. Enter a different code:`);
+        await ctx.reply(
+          `A video with code "${text}" already exists. Enter a different code:`
+        );
         return;
       }
 
       session.code = text;
-      session.step = "url";
-      await ctx.reply("Enter the video URL:");
-      return;
-    }
-
-    if (session.step === "url") {
-      session.url = text;
       session.step = "caption";
       await ctx.reply("Enter the caption for this video:");
       return;
     }
 
     if (session.step === "caption") {
-      const { code, url } = session;
-      uploadSessions.delete(userId);
+      session.caption = text;
+      session.step = "video";
+      await ctx.reply("Now send the video file:");
+      return;
+    }
 
-      if (!code || !url) {
-        await ctx.reply("Something went wrong. Please run /upload again.");
-        return;
-      }
-
-      const [video] = await db
-        .insert(videosTable)
-        .values({
-          code,
-          videoUrl: url,
-          caption: text,
-          uploadedBy: ADMIN_TELEGRAM_ID,
-        })
-        .returning();
-
-      logger.info({ videoId: video.id }, "Video uploaded via bot");
-      await ctx.reply(
-        `Video saved.\n\nCode: ${video.code}\nCaption: ${video.caption}\nURL: ${video.videoUrl}`
-      );
+    if (session.step === "video") {
+      await ctx.reply("Please send a video file, not text.");
       return;
     }
   }
 
+  // Public code lookup
   const [video] = await db
     .select()
     .from(videosTable)
@@ -189,7 +173,62 @@ bot.on("message:text", async (ctx) => {
     return;
   }
 
-  await ctx.reply(`${video.caption}\n\n${video.videoUrl}`);
+  if (video.telegramFileId) {
+    await ctx.replyWithVideo(video.telegramFileId, { caption: video.caption });
+  } else if (video.videoUrl) {
+    await ctx.reply(`${video.caption}\n\n${video.videoUrl}`);
+  } else {
+    await ctx.reply(`${video.caption}\n\n(No video source available.)`);
+  }
+});
+
+// Handle video files — captures the file_id during admin upload flow
+bot.on("message:video", async (ctx) => {
+  const userId = ctx.from?.id;
+  if (!userId) return;
+
+  if (!isAdmin(userId)) {
+    await ctx.reply("Send a secret code to unlock a video.");
+    return;
+  }
+
+  const session = uploadSessions.get(userId);
+
+  if (!session || session.step !== "video") {
+    await ctx.reply(
+      "Use /upload to start adding a new video."
+    );
+    return;
+  }
+
+  const { code, caption } = session;
+  if (!code || !caption) {
+    await ctx.reply("Something went wrong. Please run /upload again.");
+    uploadSessions.delete(userId);
+    return;
+  }
+
+  // Use the highest quality file_id available
+  const video = ctx.message.video;
+  const fileId = video.file_id;
+
+  const [saved] = await db
+    .insert(videosTable)
+    .values({
+      code,
+      caption,
+      videoUrl: null,
+      telegramFileId: fileId,
+      uploadedBy: ADMIN_TELEGRAM_ID,
+    })
+    .returning();
+
+  uploadSessions.delete(userId);
+
+  logger.info({ videoId: saved.id, fileId }, "Video uploaded via bot");
+  await ctx.reply(
+    `Video saved.\n\nCode: ${saved.code}\nCaption: ${saved.caption}`
+  );
 });
 
 bot.catch((err) => {
